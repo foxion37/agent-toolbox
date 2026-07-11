@@ -83,7 +83,31 @@
       "source": {"type": "git", "url": "https://github.com/stablyai/orca.git", "checkout": "{home}/developer/tools/vendor/stablyai-orca"},
       "manager": "local-source", "adapter": "orca-runtime-skills", "disposition": "keep-curated",
       "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
-      "selected_skills": ["computer-use", "orca-cli", "orca-per-workspace-env"],
+      "selected_skills": ["computer-use", "orca-cli", "orca-per-workspace-env", "orchestration"],
+      "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "emilkowalski-skills",
+      "source": {"type": "git", "url": "https://github.com/emilkowalski/skills.git", "checkout": "{home}/developer/tools/vendor/emilkowalski-skills"},
+      "manager": "local-source", "adapter": "interaction-design-skills", "disposition": "keep",
+      "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
+      "selected_skills": ["animation-vocabulary", "apple-design", "emil-design-eng", "improve-animations", "review-animations"],
+      "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "make-interfaces-feel-better",
+      "source": {"type": "git", "url": "https://github.com/jakubkrehel/make-interfaces-feel-better.git", "checkout": "{home}/developer/tools/vendor/make-interfaces-feel-better"},
+      "manager": "local-source", "adapter": "interface-polish-skill", "disposition": "keep",
+      "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
+      "selected_skills": ["make-interfaces-feel-better"],
+      "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "vercel-skills",
+      "source": {"type": "git", "url": "https://github.com/vercel-labs/skills.git", "checkout": "{home}/developer/tools/vendor/vercel-skills"},
+      "manager": "local-source", "adapter": "skill-discovery", "disposition": "keep-curated",
+      "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
+      "selected_skills": ["find-skills"],
       "runtime_links": [], "binaries": []
     },
     {
