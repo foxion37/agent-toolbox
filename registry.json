@@ -133,6 +133,17 @@
       "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
       "selected_skills": ["bananatape"],
       "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "last30days-skill",
+      "source": {"type": "git", "url": "https://github.com/mvanhorn/last30days-skill.git", "checkout": "{home}/developer/tools/vendor/last30days-skill"},
+      "manager": "local-source", "adapter": "research-skill", "disposition": "keep",
+      "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.aside/u/0/agents/main/skills"],
+      "selected_skills": ["last30days"],
+      "runtime_links": [
+        {"path": "{home}/.hermes/skills/research/last30days", "target": "{home}/developer/skills/vendor-packages/last30days-skill/last30days"}
+      ],
+      "binaries": []
     }
   ]
 }
