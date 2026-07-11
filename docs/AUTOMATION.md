@@ -35,6 +35,8 @@ GitHub Actions는 로컬 런타임 경로에 접근할 수 없다. 다음 작업
 
 GitHub Actions가 로컬 Mac의 plugin cache, runtime link, 인증 상태를 정상이라고 판단해서는 안 된다.
 
+workflow에서 사용하는 GitHub 공식 Action은 Dependabot이 매주 확인해 PR로 제안한다. 이 PR도 자동 merge하지 않는다.
+
 ## 일정
 
 주간 점검은 월요일 09:00 KST를 기본으로 한다. GitHub Actions cron은 UTC이므로 `0 0 * * 1`을 사용한다.

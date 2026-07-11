@@ -57,6 +57,7 @@ python3 scripts/check_versions.py refresh
 
 주간 GitHub Actions는 원격 HEAD를 읽기만 하고, 차이가 있으면 issue를 갱신한다.
 lockfile 변경은 수동 workflow가 PR로 제안하며 자동 merge하지 않는다.
+GitHub 공식 Action 자체의 새 버전은 Dependabot이 별도 PR로 제안한다.
 
 ## 테스트
 
