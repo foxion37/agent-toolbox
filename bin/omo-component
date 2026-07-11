@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cache="${CODEX_HOME:-$HOME/.codex}/plugins/cache/sisyphuslabs/omo"
+latest="$({ find "$cache" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; 2>/dev/null || true; } | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
+[ -n "$latest" ] || { echo "OMO cache is not installed: $cache" >&2; exit 127; }
+
+name="$(basename "$0")"
+case "$name" in
+  ulw|ulw-loop|omo-ulw-loop) component="ulw-loop" ;;
+  omo-*) component="${name#omo-}" ;;
+  *) echo "Unsupported OMO component alias: $name" >&2; exit 64 ;;
+esac
+
+entry="$cache/$latest/components/$component/dist/cli.js"
+[ -f "$entry" ] || { echo "OMO component is missing: $entry" >&2; exit 127; }
+exec node "$entry" "$@"

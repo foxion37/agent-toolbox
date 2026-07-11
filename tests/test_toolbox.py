@@ -72,6 +72,10 @@ class ToolboxTests(unittest.TestCase):
             tb.reconcile(registry, context, apply=True)
             link = context.home / ".codex/skills/demo"
             self.assertTrue(link.is_symlink())
+            self.assertEqual(
+                link.readlink(),
+                context.home / "developer/skills/vendor-packages/demo/demo",
+            )
             self.assertTrue(tb.audit(registry, context)["ok"])
 
     def test_occupied_link_path_is_backed_up(self):
@@ -85,6 +89,57 @@ class ToolboxTests(unittest.TestCase):
             self.assertEqual(tb._replace_link(path, target, context), "linked")
             self.assertTrue(path.is_symlink())
             self.assertTrue(any((context.data_home / "backups").rglob("demo")))
+
+    def test_remove_disposition_creates_no_links(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            origin = self.make_origin(root)
+            registry_path = self.make_registry(root, origin)
+            data = json.loads(registry_path.read_text())
+            data["tools"][0]["disposition"] = "remove"
+            registry_path.write_text(json.dumps(data))
+            registry = tb.load_registry(registry_path)
+            self.assertEqual(list(tb.link_specs(registry, self.context(root, registry_path))), [])
+
+    def test_duplicate_link_path_is_rejected_before_apply(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            origin = self.make_origin(root)
+            registry_path = self.make_registry(root, origin)
+            data = json.loads(registry_path.read_text())
+            duplicate = dict(data["tools"][0])
+            duplicate["name"] = "second"
+            duplicate["source"] = dict(duplicate["source"])
+            duplicate["runtime_links"] = [{
+                "path": "{home}/.codex/skills/demo",
+                "target": "{source}/skills/demo",
+            }]
+            duplicate["selected_skills"] = []
+            data["tools"].append(duplicate)
+            registry_path.write_text(json.dumps(data))
+            with self.assertRaises(tb.ToolboxError):
+                tb.reconcile(tb.load_registry(registry_path), self.context(root, registry_path), apply=True)
+
+    def test_git_error_is_reported(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            origin = self.make_origin(root)
+            registry_path = self.make_registry(root, origin)
+            source = root / "home/vendor/demo"
+            (source / ".git").mkdir(parents=True)
+            report = tb.audit(tb.load_registry(registry_path), self.context(root, registry_path))
+            self.assertEqual(report["tools"][0]["status"], "git-error")
+
+    def test_second_update_is_unchanged(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            origin = self.make_origin(root)
+            registry_path = self.make_registry(root, origin)
+            registry = tb.load_registry(registry_path)
+            context = self.context(root, registry_path)
+            tb.reconcile(registry, context, apply=True)
+            result = tb.update_tools(registry, context, ["demo"])
+            self.assertEqual(result["actions"][0]["action"], "unchanged")
 
 
 if __name__ == "__main__":

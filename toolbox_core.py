@@ -106,19 +106,26 @@ def link_specs(
     registry: Mapping[str, Any], context: Context
 ) -> Iterable[tuple[str, str, Path, Path]]:
     for tool in registry["tools"]:
-        if tool["disposition"] in {"disabled", "legacy-disabled"}:
+        if not _active(tool):
             continue
         source = source_path(tool, context)
         skill_root = expand(tool.get("skill_root", "{source}/skills"), context, source)
+        ssot_root = expand(
+            registry.get("skill_ssot_root", "{home}/developer/skills/vendor-packages"),
+            context,
+            source,
+        ) / str(tool["name"])
         for skill in tool.get("selected_skills", []):
             if isinstance(skill, str):
                 name, relative = skill, skill
             else:
                 name, relative = str(skill["name"]), str(skill["path"])
             target = skill_root / relative
+            canonical = ssot_root / name
+            yield str(tool["name"]), "ssot", canonical, target
             for root_template in tool.get("runtime_roots", []):
                 root = expand(root_template, context, source)
-                yield str(tool["name"]), "runtime", root / name, target
+                yield str(tool["name"]), "runtime", root / name, canonical
         for kind, field in (("runtime", "runtime_links"), ("binary", "binaries")):
             for item in tool[field]:
                 yield (
@@ -175,7 +182,10 @@ def audit(registry: Mapping[str, Any], context: Context) -> dict[str, Any]:
             status = "not-git"
         else:
             result = git("status", "--porcelain", cwd=path, check=False)
-            status = "dirty" if result.stdout.strip() else "ok"
+            if result.returncode != 0:
+                status = "git-error"
+            else:
+                status = "dirty" if result.stdout.strip() else "ok"
         tools.append({"name": tool["name"], "source": str(path), "status": status})
         if status != "ok" and tool["disposition"] not in {"disabled", "legacy-disabled"}:
             issues.append({"check": "source", "path": str(path), "detail": status})
@@ -195,12 +205,12 @@ def audit(registry: Mapping[str, Any], context: Context) -> dict[str, Any]:
             })
         else:
             seen_paths[path] = tool_name
-        if ".cache" in path.parts and path.is_symlink():
-            raw = Path(os.readlink(path))
-            if raw.is_absolute():
+    for pattern in ("omo*", "ulw*"):
+        for path in context.bin_dir.glob(pattern):
+            if path.is_symlink() and {"plugins", "cache"}.issubset(path.resolve().parts):
                 issues.append({
-                    "check": "cache-absolute-link", "path": str(path),
-                    "detail": str(raw),
+                    "check": "cache-executable-link", "path": str(path),
+                    "detail": str(path.resolve()),
                 })
     return {"ok": not issues, "tools": tools, "links": links, "issues": issues}
 
@@ -227,11 +237,13 @@ def _clone_or_update(tool: Mapping[str, Any], context: Context) -> str:
             raise ToolboxError(
                 f"origin mismatch for {tool['name']}: {current} != {url}"
             )
+        before = git("rev-parse", "HEAD", cwd=destination).stdout.strip()
         git("pull", "--ff-only", cwd=destination)
-        return "updated"
+        after = git("rev-parse", "HEAD", cwd=destination).stdout.strip()
+        return "updated" if before != after else "unchanged"
 
     destination.parent.mkdir(parents=True, exist_ok=True)
-    staging_root = context.data_home / "staging"
+    staging_root = destination.parent / ".toolbox-staging"
     staging_root.mkdir(parents=True, exist_ok=True)
     staged = staging_root / f"{tool['name']}-{uuid.uuid4().hex}"
     try:
@@ -250,22 +262,44 @@ def _replace_link(path: Path, target: Path, context: Context) -> str:
     state = link_state(path, target)
     if state == "ok":
         return "unchanged"
-    if lexists(path):
-        if path.is_symlink():
-            path.unlink()
-        else:
-            stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    temp = path.parent / f".{path.name}.toolbox-{uuid.uuid4().hex}"
+    backup: Path | None = None
+    try:
+        temp.symlink_to(target, target_is_directory=target.is_dir())
+        if lexists(path) and not path.is_symlink():
+            stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             backup = context.data_home / "backups" / stamp / path.relative_to(path.anchor)
             backup.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(path), str(backup))
-    path.symlink_to(target, target_is_directory=target.is_dir())
+        os.replace(temp, path)
+    except Exception:
+        if lexists(temp):
+            temp.unlink()
+        if backup is not None and not lexists(path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(backup), str(path))
+        raise
     return "linked"
+
+
+def _validate_unique_link_paths(
+    registry: Mapping[str, Any], context: Context
+) -> None:
+    seen: dict[Path, str] = {}
+    for tool_name, _kind, path, _target in link_specs(registry, context):
+        previous = seen.get(path)
+        if previous is not None:
+            raise ToolboxError(
+                f"duplicate link path {path}: declared by {previous} and {tool_name}"
+            )
+        seen[path] = tool_name
 
 
 def reconcile(
     registry: Mapping[str, Any], context: Context, *, apply: bool
 ) -> dict[str, Any]:
     actions: list[dict[str, str]] = []
+    _validate_unique_link_paths(registry, context)
     for tool in registry["tools"]:
         if not _active(tool) or tool["source"].get("managed_by"):
             continue

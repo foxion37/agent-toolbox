@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "profile": "native-first",
+  "skill_ssot_root": "{home}/developer/skills/vendor-packages",
   "doctor_checks": [
     {"name": "git", "command": ["git", "--version"]},
     {"name": "codex", "command": ["codex", "--version"]},
@@ -19,7 +20,20 @@
       "name": "omo",
       "source": {"type": "git", "url": "https://github.com/code-yeongyu/lazycodex.git", "checkout": "{home}/developer/tools/vendor/lazycodex", "managed_by": "lazycodex"},
       "manager": "codex-plugin-cache", "adapter": "generated-plugin", "disposition": "keep",
-      "selected_skills": [], "runtime_links": [], "binaries": []
+      "selected_skills": [], "runtime_links": [],
+      "binaries": [
+        {"path": "{bin_dir}/omo-codegraph", "target": "{home}/developer/tools/toolbox/bin/omo-component"},
+        {"path": "{bin_dir}/omo-comment-checker", "target": "{home}/developer/tools/toolbox/bin/omo-component"},
+        {"path": "{bin_dir}/omo-git-bash-hook", "target": "{home}/developer/tools/toolbox/bin/omo-component"},
+        {"path": "{bin_dir}/omo-lsp", "target": "{home}/developer/tools/toolbox/bin/omo-component"},
+        {"path": "{bin_dir}/omo-rules", "target": "{home}/developer/tools/toolbox/bin/omo-component"},
+        {"path": "{bin_dir}/omo-start-work-continuation", "target": "{home}/developer/tools/toolbox/bin/omo-component"},
+        {"path": "{bin_dir}/omo-telemetry", "target": "{home}/developer/tools/toolbox/bin/omo-component"},
+        {"path": "{bin_dir}/omo-ultrawork", "target": "{home}/developer/tools/toolbox/bin/omo-component"},
+        {"path": "{bin_dir}/omo-ulw-loop", "target": "{home}/developer/tools/toolbox/bin/omo-component"},
+        {"path": "{bin_dir}/ulw", "target": "{home}/developer/tools/toolbox/bin/omo-component"},
+        {"path": "{bin_dir}/ulw-loop", "target": "{home}/developer/tools/toolbox/bin/omo-component"}
+      ]
     },
     {
       "name": "oh-my-claudecode",
