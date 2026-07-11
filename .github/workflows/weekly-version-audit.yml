@@ -1,0 +1,63 @@
+name: Weekly version audit
+
+on:
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: weekly-version-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check remote revisions
+        id: check
+        shell: bash
+        run: |
+          set +e
+          python scripts/check_versions.py check --markdown > version-report.md
+          status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          cat version-report.md
+          exit 0
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: version-report
+          path: version-report.md
+      - name: Create or update issue
+        if: steps.check.outputs.status != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          title="외부 도구 주간 버전 점검"
+          issue="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body-file version-report.md
+          else
+            gh issue create --title "$title" --body-file version-report.md --label automation 2>/dev/null \
+              || gh issue create --title "$title" --body-file version-report.md
+          fi
+      - name: Close resolved issue
+        if: steps.check.outputs.status == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          title="외부 도구 주간 버전 점검"
+          issue="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "등록 원본이 모두 승인 revision과 일치해 자동으로 종료합니다."
+          fi

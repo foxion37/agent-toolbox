@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "bananatape": {
+      "url": "https://github.com/NomaDamas/bananatape.git",
+      "revision": "b6709c0ccff56a102bc57be23115978f8f3323a4"
+    },
+    "emilkowalski-skills": {
+      "url": "https://github.com/emilkowalski/skills.git",
+      "revision": "7bb7061b5cf7de15ea1aeaf00fbd9e6592a20fce"
+    },
+    "gstack": {
+      "url": "https://github.com/garrytan/gstack.git",
+      "revision": "7c9df1c568a9ea745508f679a329332b2c338063"
+    },
+    "last30days-skill": {
+      "url": "https://github.com/mvanhorn/last30days-skill.git",
+      "revision": "91e606a369050753aeb1cc7daaae0ff55b0b79fd"
+    },
+    "lazycodex": {
+      "url": "https://github.com/code-yeongyu/lazycodex.git",
+      "revision": "9b9f8e8f620e3f797567078734165350e1e46659"
+    },
+    "make-interfaces-feel-better": {
+      "url": "https://github.com/jakubkrehel/make-interfaces-feel-better.git",
+      "revision": "366f0f86efcb2811c26e2cf386d09cf2ddc35fcb"
+    },
+    "mattpocock-skills": {
+      "url": "https://github.com/mattpocock/skills.git",
+      "revision": "391a2701dd948f94f56a39f7533f8eea9a859c87"
+    },
+    "oh-my-claudecode": {
+      "url": "https://github.com/Yeachan-Heo/oh-my-claudecode.git",
+      "revision": "95c9d2121fa2fd4c21e2054e367fb628a40dbec6"
+    },
+    "refero-design": {
+      "url": "https://github.com/referodesign/refero_skill.git",
+      "revision": "f78b4eccf112d7a179b92afeafdd7e8684560ac2"
+    },
+    "stablyai-orca": {
+      "url": "https://github.com/stablyai/orca.git",
+      "revision": "ff8192a33108860a297615e64d46ec26924b78e2"
+    },
+    "superpowers": {
+      "url": "https://github.com/obra/superpowers.git",
+      "revision": "d884ae04edebef577e82ff7c4e143debd0bbec99"
+    },
+    "vercel-skills": {
+      "url": "https://github.com/vercel-labs/skills.git",
+      "revision": "3176ae424e50bb7d3f20a7e085f31912b3f325d2"
+    },
+    "youtube-fetcher": {
+      "url": "https://github.com/JimmySadek/youtube-fetcher-to-markdown.git",
+      "revision": "7ea84a0dbe3b8f150b11a3d371cbf06f27252939"
+    }
+  }
+}

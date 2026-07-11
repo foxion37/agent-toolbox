@@ -1,0 +1,40 @@
+name: Refresh version lock
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Refresh approved revision proposal
+        run: python scripts/check_versions.py refresh
+      - name: Create pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if git diff --quiet -- versions.lock.json; then
+            echo "No lockfile changes."
+            exit 0
+          fi
+          branch="automation/refresh-version-lock-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add versions.lock.json
+          git commit -m "chore: refresh external tool version lock"
+          git push origin "$branch"
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "외부 도구 version lock 갱신" \
+            --body "주간 점검에서 확인한 원격 HEAD를 versions.lock.json에 반영하는 제안입니다. 자동 merge하지 않으며, 변경 내용을 검토한 뒤 병합해야 합니다."

@@ -6,6 +6,18 @@
 대상 원본과 같은 파일시스템에, 교체 전 backup은 `~/.local/share/toolbox`에 둔다.
 Codex·Claude 플러그인 캐시는 런타임 소유다.
 
+이 저장소는 외부 패키지의 설치 위치뿐 아니라 승인된 원격 revision과 자동화
+규칙도 관리한다. 직접 만든 스킬은 `~/developer/skills/mine`이 정본이며,
+`~/developer/skills/SKILL_VERSION_INDEX.json`은 로컬 자산 점검에만 사용한다.
+
+## 문서
+
+- [도구와 스킬 관리 규칙](docs/GOVERNANCE.md)
+- [자동화 규칙](docs/AUTOMATION.md)
+- [Registry와 lockfile](docs/REGISTRY.md)
+- [운영 절차](docs/RUNBOOK.md)
+- [보안 정책](SECURITY.md)
+
 ## Interface
 
 ```bash
@@ -33,6 +45,18 @@ toolbox reconcile --profile native-first
 toolbox reconcile --profile native-first --apply
 toolbox doctor
 ```
+
+## 버전 관리
+
+`versions.lock.json`에는 마지막으로 승인한 원격 revision을 기록한다.
+
+```bash
+python3 scripts/check_versions.py check
+python3 scripts/check_versions.py refresh
+```
+
+주간 GitHub Actions는 원격 HEAD를 읽기만 하고, 차이가 있으면 issue를 갱신한다.
+lockfile 변경은 수동 workflow가 PR로 제안하며 자동 merge하지 않는다.
 
 ## 테스트
 
