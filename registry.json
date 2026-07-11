@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "profile": "native-first",
+  "doctor_checks": [
+    {"name": "git", "command": ["git", "--version"]},
+    {"name": "codex", "command": ["codex", "--version"]},
+    {"name": "claude", "command": ["claude", "--version"]},
+    {"name": "omo", "command": ["omo", "--version"]},
+    {"name": "omc", "command": ["omc", "--version"]}
+  ],
+  "tools": [
+    {
+      "name": "lazycodex",
+      "source": {"type": "git", "url": "https://github.com/code-yeongyu/lazycodex.git", "checkout": "{home}/developer/tools/vendor/lazycodex"},
+      "manager": "official-installer", "adapter": "codex-plugin", "disposition": "keep",
+      "selected_skills": [], "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "omo",
+      "source": {"type": "git", "url": "https://github.com/code-yeongyu/lazycodex.git", "checkout": "{home}/developer/tools/vendor/lazycodex", "managed_by": "lazycodex"},
+      "manager": "codex-plugin-cache", "adapter": "generated-plugin", "disposition": "keep",
+      "selected_skills": [], "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "oh-my-claudecode",
+      "source": {"type": "git", "url": "https://github.com/Yeachan-Heo/oh-my-claudecode.git", "checkout": "{home}/developer/tools/vendor/oh-my-claudecode"},
+      "manager": "local-source", "adapter": "claude-local-plugin-and-cli", "disposition": "keep",
+      "selected_skills": [], "runtime_links": [],
+      "binaries": [
+        {"path": "{bin_dir}/omc", "target": "{source}/bin/oh-my-claudecode.js"},
+        {"path": "{bin_dir}/omc-cli", "target": "{source}/bridge/cli.cjs"},
+        {"path": "{bin_dir}/oh-my-claudecode", "target": "{source}/bin/oh-my-claudecode.js"}
+      ]
+    },
+    {
+      "name": "superpowers",
+      "source": {"type": "git", "url": "https://github.com/obra/superpowers.git", "checkout": "{home}/developer/tools/vendor/superpowers"},
+      "manager": "local-source", "adapter": "claude-local-plugin-and-runtime-links", "disposition": "keep",
+      "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills", "{home}/.agents/skills"],
+      "selected_skills": ["brainstorming", "dispatching-parallel-agents", "executing-plans", "finishing-a-development-branch", "receiving-code-review", "requesting-code-review", "subagent-driven-development", "systematic-debugging", "test-driven-development", "using-git-worktrees", "using-superpowers", "verification-before-completion", "writing-plans", "writing-skills"],
+      "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "gstack",
+      "source": {"type": "git", "url": "https://github.com/garrytan/gstack.git", "checkout": "{home}/developer/tools/vendor/gstack"},
+      "manager": "local-source", "adapter": "browser-qa-skills", "disposition": "keep-curated",
+      "skill_root": "{source}", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
+      "selected_skills": [{"name": "gstack", "path": "."}, {"name": "open-gstack-browser", "path": "open-gstack-browser"}, {"name": "browse", "path": "browse"}, {"name": "qa", "path": "qa"}, {"name": "qa-only", "path": "qa-only"}],
+      "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "mattpocock-skills",
+      "source": {"type": "git", "url": "https://github.com/mattpocock/skills.git", "checkout": "{home}/developer/tools/vendor/mattpocock-skills"},
+      "manager": "local-source", "adapter": "curated-skill-links", "disposition": "keep-curated",
+      "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
+      "selected_skills": [
+        {"name": "setup-matt-pocock-skills", "path": "engineering/setup-matt-pocock-skills"},
+        {"name": "improve-codebase-architecture", "path": "engineering/improve-codebase-architecture"},
+        {"name": "codebase-design", "path": "engineering/codebase-design"},
+        {"name": "domain-modeling", "path": "engineering/domain-modeling"},
+        {"name": "grilling", "path": "productivity/grilling"},
+        {"name": "grill-with-docs", "path": "engineering/grill-with-docs"},
+        {"name": "to-spec", "path": "engineering/to-spec"},
+        {"name": "to-tickets", "path": "engineering/to-tickets"},
+        {"name": "triage", "path": "engineering/triage"}
+      ],
+      "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "stablyai-orca",
+      "source": {"type": "git", "url": "https://github.com/stablyai/orca.git", "checkout": "{home}/developer/tools/vendor/stablyai-orca"},
+      "manager": "local-source", "adapter": "orca-runtime-skills", "disposition": "keep-curated",
+      "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
+      "selected_skills": ["computer-use", "orca-cli", "orca-per-workspace-env"],
+      "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "youtube-fetcher",
+      "source": {"type": "git", "url": "https://github.com/JimmySadek/youtube-fetcher-to-markdown.git", "checkout": "{home}/developer/tools/vendor/youtube-fetcher"},
+      "manager": "local-source", "adapter": "tool-skill", "disposition": "keep",
+      "skill_root": "{source}", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
+      "selected_skills": [{"name": "youtube-fetcher", "path": "."}],
+      "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "refero-design",
+      "source": {"type": "git", "url": "https://github.com/referodesign/refero_skill.git", "checkout": "{home}/developer/tools/vendor/refero-design"},
+      "manager": "local-source", "adapter": "reference-research-skill", "disposition": "keep",
+      "skill_root": "{source}", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
+      "selected_skills": [{"name": "refero-design", "path": "."}],
+      "runtime_links": [], "binaries": []
+    },
+    {
+      "name": "bananatape",
+      "source": {"type": "git", "url": "https://github.com/NomaDamas/bananatape.git", "checkout": "{home}/developer/tools/vendor/bananatape"},
+      "manager": "local-source", "adapter": "tool-skill", "disposition": "keep",
+      "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills", "{home}/.claude/skills", "{home}/.agents/skills"],
+      "selected_skills": ["bananatape"],
+      "runtime_links": [], "binaries": []
+    }
+  ]
+}
