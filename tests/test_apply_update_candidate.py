@@ -120,6 +120,30 @@ class ApplyUpdateCandidateTests(unittest.TestCase):
         self.assertNotIn("ghp_", body)
         self.assertNotIn("/Users/alice", body)
 
+    def test_pr_body_drops_url_fragments_with_secrets_or_local_paths(self):
+        fragments = {
+            "token": "access_token=supersecret",
+            "local_path": "/Users/alice/private",
+        }
+
+        for label, fragment in fragments.items():
+            with self.subTest(label=label):
+                candidate = self.candidate()
+                candidate["latest"]["url"] = (
+                    "https://example.test/release?channel=stable#" + fragment
+                )
+
+                body = render_pr_body(
+                    candidate, {"version": "v1.0.0", "revision": "old-1"}
+                )
+
+                self.assertIn(
+                    "https://example.test/release?channel=stable", body
+                )
+                self.assertNotIn("#", body)
+                self.assertNotIn("supersecret", body)
+                self.assertNotIn("/Users/alice/private", body)
+
     def test_cli_writes_outputs_and_returns_two_for_non_candidate(self):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

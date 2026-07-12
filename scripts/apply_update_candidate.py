@@ -107,7 +107,7 @@ def _sanitize_url(value: str) -> str:
                 for key, item in parse_qsl(parts.query, keep_blank_values=True)
             ]
         )
-        return urlunsplit((parts.scheme, netloc, parts.path, query, parts.fragment))
+        return urlunsplit((parts.scheme, netloc, parts.path, query, ""))
     except (TypeError, ValueError):
         return "[redacted-url]"
 
