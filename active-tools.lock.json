@@ -1,12 +1,13 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-07-12T05:46:58.640817+00:00",
+  "generated_at": "2026-07-12T05:55:34.388843+00:00",
   "registry_digest": "9436a963602bf7267607d113b76d78279356ff68434898f9d7a7b47444827acb",
   "active_tools": [
     "bananatape",
     "emilkowalski-skills",
     "gstack",
     "last30days-skill",
+    "lazycodex",
     "make-interfaces-feel-better",
     "mattpocock-skills",
     "oh-my-claudecode",
