@@ -53,6 +53,8 @@ def select_tag(tags: Sequence[str], pattern: str) -> tuple[str | None, list[str]
     stable: list[tuple[tuple[int, int, int], str]] = []
     prereleases: list[str] = []
     for tag in tags:
+        if re.fullmatch(pattern, tag) is None:
+            continue
         if re.search(r"(?:^|[-.])(alpha|beta|rc)(?:[-.]|\d|$)", tag, re.IGNORECASE):
             prereleases.append(tag)
             continue

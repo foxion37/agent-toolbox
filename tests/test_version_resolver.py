@@ -29,6 +29,10 @@ class VersionResolverTests(unittest.TestCase):
         self.assertEqual(select_tag(["v4.9.0", "v4.17.0", "v4.17.0-rc.1"], pattern), ("v4.17.0", ["v4.17.0-rc.1"]))
         self.assertEqual(select_tag(["v5.0.0-rc.1"], pattern), (None, ["v5.0.0-rc.1"]))
 
+    def test_tag_pattern_filters_invalid_prerelease_tags(self):
+        pattern = r"^v(?P<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$"
+        self.assertEqual(select_tag(["docs-rc1", "v5.0.0-rc.1"], pattern), (None, ["v5.0.0-rc.1"]))
+
 
 if __name__ == "__main__":
     unittest.main()
