@@ -7,6 +7,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,8 @@ from typing import Any, Iterable, Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_REGISTRY = ROOT / "registry.json"
+DEFAULT_VERSION_LOCK = ROOT / "versions.lock.json"
+REVISION_PATTERN = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
 class ToolboxError(RuntimeError):
@@ -112,6 +115,35 @@ def load_registry(path: Path) -> dict[str, Any]:
         if source.get("type") != "git" or not source.get("url"):
             raise ToolboxError(f"{tool['name']}: source must be a git URL")
         validate_tool_policy(tool)
+    return data
+
+
+def load_version_lock(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ToolboxError("cannot read version lock: file is unavailable") from exc
+    except json.JSONDecodeError as exc:
+        raise ToolboxError("cannot read version lock: invalid JSON") from exc
+    if data.get("schema_version") != 2 or not isinstance(data.get("sources"), dict):
+        raise ToolboxError("version lock must use schema_version 2 and contain sources")
+    required = {"url", "version", "revision", "source_kind"}
+    for name, approved in data["sources"].items():
+        if not isinstance(name, str) or not isinstance(approved, dict):
+            raise ToolboxError("version lock source names and entries must be objects")
+        if set(approved) != required or not all(
+            isinstance(approved[field], str) and approved[field]
+            for field in required
+        ):
+            raise ToolboxError(f"version lock source {name} must contain string fields")
+        if not REVISION_PATTERN.fullmatch(approved["revision"]):
+            raise ToolboxError(
+                f"version lock source {name} revision must be a 40-character SHA"
+            )
+        if approved["source_kind"] not in {
+            "github-release", "github-tag", "git-head"
+        }:
+            raise ToolboxError(f"version lock source {name} has unsupported source_kind")
     return data
 
 
@@ -436,21 +468,222 @@ def reconcile(
     return {"applied": apply, "actions": actions}
 
 
+def _safe_output(value: object) -> str:
+    text = str(value)
+    for key, secret in os.environ.items():
+        if (
+            any(marker in key.upper() for marker in ("TOKEN", "SECRET", "PASSWORD"))
+            and len(secret) >= 4
+        ):
+            text = text.replace(secret, "[redacted]")
+    text = re.sub(
+        r"(?i)(bearer\s+|gh[pousr]_|github_pat_)[A-Za-z0-9_.-]+",
+        "[redacted-token]",
+        text,
+    )
+    return text
+
+
+def _run_argv(argv: Sequence[str], variables: Mapping[str, str]) -> str:
+    try:
+        command = [part.format_map(variables) for part in argv]
+    except KeyError as exc:
+        raise ToolboxError(f"unknown command variable: {exc}") from exc
+    try:
+        completed = subprocess.run(
+            command,
+            check=False,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+    except FileNotFoundError as exc:
+        raise ToolboxError(f"verification failed: command not found: {command[0]}") from exc
+    output = _safe_output(completed.stdout.strip())
+    if completed.returncode != 0:
+        raise ToolboxError(f"verification failed: {command[0]}: {output}")
+    return output
+
+
+def _stage_revision(
+    tool: Mapping[str, Any], revision: str, context: Context
+) -> Path:
+    destination = source_path(tool, context)
+    staging_root = destination.parent / ".toolbox-staging"
+    staging_root.mkdir(parents=True, exist_ok=True)
+    staged = staging_root / f"{tool['name']}-{uuid.uuid4().hex}"
+    try:
+        git("clone", "--no-checkout", str(tool["source"]["url"]), str(staged))
+        git("fetch", "origin", revision, cwd=staged)
+        git("checkout", "--detach", revision, cwd=staged)
+        actual = git("rev-parse", "HEAD", cwd=staged).stdout.strip()
+        if actual.lower() != revision.lower():
+            raise ToolboxError(f"staged revision mismatch for {tool['name']}")
+        return staged
+    except Exception as exc:
+        if staged.exists():
+            shutil.rmtree(staged)
+        if isinstance(exc, ToolboxError):
+            raise ToolboxError(
+                f"could not stage approved revision for {tool['name']}"
+            ) from exc
+        raise
+
+
+def _check_update_checkout(
+    tool: Mapping[str, Any], approved: Mapping[str, str], context: Context
+) -> tuple[Path, str]:
+    destination = source_path(tool, context)
+    registry_url = str(tool["source"]["url"])
+    if approved["url"] != registry_url:
+        raise ToolboxError(f"lock URL mismatch for {tool['name']}")
+    if not destination.exists() or not (destination / ".git").exists():
+        raise ToolboxError(f"missing git checkout for {tool['name']}")
+    status = git("status", "--porcelain", cwd=destination).stdout.strip()
+    if status:
+        raise ToolboxError(f"refusing to update dirty checkout for {tool['name']}")
+    current_url = git("remote", "get-url", "origin", cwd=destination).stdout.strip()
+    if current_url != registry_url:
+        raise ToolboxError(f"origin URL mismatch for {tool['name']}")
+    before = git("rev-parse", "HEAD", cwd=destination).stdout.strip()
+    return destination, before
+
+
+def _verification_outputs(
+    registry: Mapping[str, Any], tool: Mapping[str, Any], context: Context
+) -> tuple[str, str]:
+    report = audit(registry, context)
+    if not report["ok"]:
+        raise ToolboxError(f"post-update audit failed for {tool['name']}")
+    variables = context.variables(source_path(tool, context))
+    verification = tool["verification"]
+    version_output = ""
+    smoke_output = ""
+    if verification.get("version_command"):
+        version_output = _run_argv(verification["version_command"], variables)
+    if verification.get("smoke_command"):
+        smoke_output = _run_argv(verification["smoke_command"], variables)
+    return version_output, smoke_output
+
+
+def _swap_staged_checkout(
+    registry: Mapping[str, Any],
+    tool: Mapping[str, Any],
+    destination: Path,
+    staged: Path,
+    context: Context,
+) -> tuple[str, str]:
+    backup = staged.parent / f"{tool['name']}-backup-{uuid.uuid4().hex}"
+    failed = staged.parent / f"{tool['name']}-failed-{uuid.uuid4().hex}"
+    os.replace(destination, backup)
+    try:
+        os.replace(staged, destination)
+        outputs = _verification_outputs(registry, tool, context)
+    except Exception:
+        if destination.exists():
+            os.replace(destination, failed)
+        os.replace(backup, destination)
+        if failed.exists():
+            shutil.rmtree(failed)
+        raise
+    else:
+        shutil.rmtree(backup)
+        return outputs
+
+
+def _apply_approved_revision(
+    registry: Mapping[str, Any],
+    tool: Mapping[str, Any],
+    approved: Mapping[str, str],
+    context: Context,
+) -> dict[str, str]:
+    destination, before = _check_update_checkout(tool, approved, context)
+    revision = approved["revision"].lower()
+    base = {
+        "tool": str(tool["name"]),
+        "before_revision": before,
+        "approved_revision": revision,
+    }
+    if before.lower() == revision:
+        version_output, smoke_output = _verification_outputs(registry, tool, context)
+        return {
+            **base,
+            "action": "unchanged",
+            "version_output": version_output,
+            "smoke_output": smoke_output,
+        }
+
+    staged = _stage_revision(tool, revision, context)
+    try:
+        if tool["update_strategy"]["kind"] == "official-installer":
+            version_core = approved["version"].removeprefix("v")
+            variables = {
+                **context.variables(staged),
+                "version": approved["version"],
+                "version_core": version_core,
+            }
+            available = _run_argv(
+                ["npm", "view", f"oh-my-openagent@{version_core}", "version"],
+                variables,
+            )
+            if available != version_core:
+                raise ToolboxError(
+                    f"official installer preflight version mismatch for {tool['name']}"
+                )
+            install_command = tool["verification"].get("install_command")
+            if (
+                not install_command
+                or "oh-my-openagent@{version_core}" not in install_command
+            ):
+                raise ToolboxError(
+                    f"official installer is not exactly pinned for {tool['name']}"
+                )
+            _run_argv(install_command, variables)
+        version_output, smoke_output = _swap_staged_checkout(
+            registry, tool, destination, staged, context
+        )
+    finally:
+        if staged.exists():
+            shutil.rmtree(staged)
+    return {
+        **base,
+        "action": "updated",
+        "version_output": version_output,
+        "smoke_output": smoke_output,
+    }
+
+
 def update_tools(
-    registry: Mapping[str, Any], context: Context, names: Sequence[str] | None
+    registry: Mapping[str, Any],
+    lock: Mapping[str, Any],
+    context: Context,
+    names: Sequence[str] | None,
 ) -> dict[str, Any]:
     tools = _tool_map(registry)
     selected = list(tools) if names is None else list(names)
     unknown = sorted(set(selected) - set(tools))
     if unknown:
         raise ToolboxError(f"unknown tool(s): {', '.join(unknown)}")
+    approved_sources = lock.get("sources")
+    if lock.get("schema_version") != 2 or not isinstance(approved_sources, Mapping):
+        raise ToolboxError("version lock must use schema_version 2 and contain sources")
     actions: list[dict[str, str]] = []
     for name in selected:
         tool = tools[name]
         if not _active(tool) or tool["source"].get("managed_by"):
-            actions.append({"tool": name, "action": "skipped"})
+            actions.append({
+                "tool": name,
+                "before_revision": "",
+                "approved_revision": "",
+                "action": "skipped",
+                "version_output": "",
+                "smoke_output": "",
+            })
             continue
-        actions.append({"tool": name, "action": _clone_or_update(tool, context)})
+        approved = approved_sources.get(name)
+        if not isinstance(approved, Mapping):
+            raise ToolboxError(f"version lock has no approved source for {name}")
+        actions.append(_apply_approved_revision(registry, tool, approved, context))
     return {"actions": actions}
 
 
@@ -500,6 +733,7 @@ def build_parser() -> argparse.ArgumentParser:
     reconcile_parser.add_argument("--profile", choices=["native-first"], required=True)
     reconcile_parser.add_argument("--apply", action="store_true")
     update_parser = sub.add_parser("update")
+    update_parser.add_argument("--lock", type=Path, default=DEFAULT_VERSION_LOCK)
     update_group = update_parser.add_mutually_exclusive_group(required=True)
     update_group.add_argument("tool", nargs="?")
     update_group.add_argument("--all", action="store_true")
@@ -523,8 +757,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             _print(payload, False)
             return 0
         if args.command == "update":
-            payload = update_tools(registry, context, None if args.all else [args.tool])
-            _print(payload, False)
+            lock = load_version_lock(args.lock)
+            payload = update_tools(
+                registry, lock, context, None if args.all else [args.tool]
+            )
+            _print(payload, True)
             return 0
         if args.command == "snapshot-active":
             report = audit(registry, context)
