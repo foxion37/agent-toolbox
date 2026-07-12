@@ -40,10 +40,44 @@ class ToolboxTests(unittest.TestCase):
                 "source": {"type": "git", "url": str(origin), "checkout": "{home}/vendor/demo"},
                 "manager": "local-source", "adapter": "skill-links", "disposition": "keep",
                 "skill_root": "{source}/skills", "runtime_roots": ["{home}/.codex/skills"],
-                "selected_skills": ["demo"], "runtime_links": [], "binaries": []
+                "selected_skills": ["demo"], "runtime_links": [], "binaries": [],
+                "version_policy": {"kind": "git-head"},
+                "update_strategy": {"kind": "source-linked"},
+                "verification": {
+                    "smoke_command": ["git", "-C", "{source}", "rev-parse", "HEAD"]
+                },
             }]
         }), encoding="utf-8")
         return path
+
+    def test_independent_source_requires_version_and_update_policies(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            origin = self.make_origin(root)
+            registry_path = self.make_registry(root, origin)
+            data = json.loads(registry_path.read_text(encoding="utf-8"))
+            for field in ("version_policy", "update_strategy", "verification"):
+                data["tools"][0].pop(field, None)
+            registry_path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(tb.ToolboxError, "version_policy"):
+                tb.load_registry(registry_path)
+
+    def test_managed_source_inherits_policy(self):
+        tool = {
+            "name": "child",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/o/r.git",
+                "managed_by": "parent",
+            },
+            "manager": "cache",
+            "adapter": "generated",
+            "disposition": "keep",
+            "selected_skills": [],
+            "runtime_links": [],
+            "binaries": [],
+        }
+        tb.validate_tool_policy(tool)
 
     def test_load_registry_rejects_duplicate_names(self):
         with tempfile.TemporaryDirectory() as raw:

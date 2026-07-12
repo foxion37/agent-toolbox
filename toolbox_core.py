@@ -24,6 +24,32 @@ class ToolboxError(RuntimeError):
     """A user-facing, expected toolbox failure."""
 
 
+def validate_tool_policy(tool: Mapping[str, Any]) -> None:
+    if tool["source"].get("managed_by"):
+        return
+    for field in ("version_policy", "update_strategy", "verification"):
+        if not isinstance(tool.get(field), dict):
+            raise ToolboxError(f"{tool['name']}: missing {field}")
+    if tool["version_policy"].get("kind") not in {
+        "github-release",
+        "github-tag",
+        "git-head",
+    }:
+        raise ToolboxError(f"{tool['name']}: unsupported version_policy")
+    if tool["update_strategy"].get("kind") not in {
+        "source-linked",
+        "official-installer",
+    }:
+        raise ToolboxError(f"{tool['name']}: unsupported update_strategy")
+    for key in ("install_command", "version_command", "smoke_command"):
+        command = tool["verification"].get(key)
+        if command is not None and (
+            not isinstance(command, list)
+            or not all(isinstance(part, str) for part in command)
+        ):
+            raise ToolboxError(f"{tool['name']}: {key} must be an argv array")
+
+
 @dataclass(frozen=True)
 class Context:
     home: Path
@@ -85,6 +111,7 @@ def load_registry(path: Path) -> dict[str, Any]:
         source = tool["source"]
         if source.get("type") != "git" or not source.get("url"):
             raise ToolboxError(f"{tool['name']}: source must be a git URL")
+        validate_tool_policy(tool)
     return data
 
 

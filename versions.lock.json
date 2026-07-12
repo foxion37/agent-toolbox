@@ -1,57 +1,83 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "sources": {
     "bananatape": {
       "url": "https://github.com/NomaDamas/bananatape.git",
-      "revision": "b6709c0ccff56a102bc57be23115978f8f3323a4"
+      "version": "v0.3.3",
+      "revision": "b6709c0ccff56a102bc57be23115978f8f3323a4",
+      "source_kind": "github-release"
     },
     "emilkowalski-skills": {
       "url": "https://github.com/emilkowalski/skills.git",
-      "revision": "7bb7061b5cf7de15ea1aeaf00fbd9e6592a20fce"
+      "version": "sha-7bb7061b5cf7",
+      "revision": "7bb7061b5cf7de15ea1aeaf00fbd9e6592a20fce",
+      "source_kind": "git-head"
     },
     "gstack": {
       "url": "https://github.com/garrytan/gstack.git",
-      "revision": "7c9df1c568a9ea745508f679a329332b2c338063"
+      "version": "sha-7c9df1c568a9",
+      "revision": "7c9df1c568a9ea745508f679a329332b2c338063",
+      "source_kind": "git-head"
     },
     "last30days-skill": {
       "url": "https://github.com/mvanhorn/last30days-skill.git",
-      "revision": "91e606a369050753aeb1cc7daaae0ff55b0b79fd"
+      "version": "sha-91e606a36905",
+      "revision": "91e606a369050753aeb1cc7daaae0ff55b0b79fd",
+      "source_kind": "git-head"
     },
     "lazycodex": {
       "url": "https://github.com/code-yeongyu/lazycodex.git",
-      "revision": "9b9f8e8f620e3f797567078734165350e1e46659"
+      "version": "v4.17.0",
+      "revision": "f39306f1adab6ff155fd736cc7376d27156472bc",
+      "source_kind": "github-release"
     },
     "make-interfaces-feel-better": {
       "url": "https://github.com/jakubkrehel/make-interfaces-feel-better.git",
-      "revision": "366f0f86efcb2811c26e2cf386d09cf2ddc35fcb"
+      "version": "sha-366f0f86efcb",
+      "revision": "366f0f86efcb2811c26e2cf386d09cf2ddc35fcb",
+      "source_kind": "git-head"
     },
     "mattpocock-skills": {
       "url": "https://github.com/mattpocock/skills.git",
-      "revision": "391a2701dd948f94f56a39f7533f8eea9a859c87"
+      "version": "sha-391a2701dd94",
+      "revision": "391a2701dd948f94f56a39f7533f8eea9a859c87",
+      "source_kind": "git-head"
     },
     "oh-my-claudecode": {
       "url": "https://github.com/Yeachan-Heo/oh-my-claudecode.git",
-      "revision": "95c9d2121fa2fd4c21e2054e367fb628a40dbec6"
+      "version": "v4.15.3",
+      "revision": "95c9d2121fa2fd4c21e2054e367fb628a40dbec6",
+      "source_kind": "github-release"
     },
     "refero-design": {
       "url": "https://github.com/referodesign/refero_skill.git",
-      "revision": "f78b4eccf112d7a179b92afeafdd7e8684560ac2"
+      "version": "sha-f78b4eccf112",
+      "revision": "f78b4eccf112d7a179b92afeafdd7e8684560ac2",
+      "source_kind": "git-head"
     },
     "stablyai-orca": {
       "url": "https://github.com/stablyai/orca.git",
-      "revision": "ff8192a33108860a297615e64d46ec26924b78e2"
+      "version": "sha-9cf9c389b12c",
+      "revision": "9cf9c389b12cf98f13b1b9241c0f8e0a32ee5210",
+      "source_kind": "git-head"
     },
     "superpowers": {
       "url": "https://github.com/obra/superpowers.git",
-      "revision": "d884ae04edebef577e82ff7c4e143debd0bbec99"
+      "version": "v6.1.1",
+      "revision": "d884ae04edebef577e82ff7c4e143debd0bbec99",
+      "source_kind": "github-release"
     },
     "vercel-skills": {
       "url": "https://github.com/vercel-labs/skills.git",
-      "revision": "3176ae424e50bb7d3f20a7e085f31912b3f325d2"
+      "version": "v1.5.16",
+      "revision": "3176ae424e50bb7d3f20a7e085f31912b3f325d2",
+      "source_kind": "github-release"
     },
     "youtube-fetcher": {
       "url": "https://github.com/JimmySadek/youtube-fetcher-to-markdown.git",
-      "revision": "7ea84a0dbe3b8f150b11a3d371cbf06f27252939"
+      "version": "sha-7ea84a0dbe3b",
+      "revision": "7ea84a0dbe3b8f150b11a3d371cbf06f27252939",
+      "source_kind": "git-head"
     }
   }
 }
