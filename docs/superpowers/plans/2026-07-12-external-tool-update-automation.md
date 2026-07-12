@@ -705,6 +705,10 @@ def test_independent_source_requires_version_and_update_policies(self):
         root = Path(raw)
         origin = self.make_origin(root)
         registry_path = self.make_registry(root, origin)
+        data = json.loads(registry_path.read_text(encoding="utf-8"))
+        for field in ("version_policy", "update_strategy", "verification"):
+            data["tools"][0].pop(field, None)
+        registry_path.write_text(json.dumps(data), encoding="utf-8")
         with self.assertRaisesRegex(tb.ToolboxError, "version_policy"):
             tb.load_registry(registry_path)
 
@@ -781,6 +785,8 @@ def validate_tool_policy(tool: Mapping[str, Any]) -> None:
         if command is not None and (not isinstance(command, list) or not all(isinstance(part, str) for part in command)):
             raise ToolboxError(f"{tool['name']}: {key} must be an argv array")
 ```
+
+`tests/test_toolbox.py`의 `make_registry()` helper에도 유효한 `git-head`, `source-linked`, `smoke_command` 정책을 기본으로 넣는다. 정책 누락 테스트만 위 코드처럼 세 필드를 제거해 실패 경로를 만든다. 기존 Toolbox 테스트는 같은 유효 registry fixture를 계속 공유한다.
 
 - [ ] **Step 4: 실제 snapshot과 lock v2 생성**
 
