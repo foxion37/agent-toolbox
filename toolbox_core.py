@@ -550,12 +550,18 @@ def _check_update_checkout(
 
 
 def _verification_outputs(
-    registry: Mapping[str, Any], tool: Mapping[str, Any], context: Context
+    registry: Mapping[str, Any],
+    tool: Mapping[str, Any],
+    context: Context,
+    command_variables: Mapping[str, str] | None = None,
 ) -> tuple[str, str]:
     report = audit(registry, context)
     if not report["ok"]:
         raise ToolboxError(f"post-update audit failed for {tool['name']}")
-    variables = context.variables(source_path(tool, context))
+    variables = {
+        **context.variables(source_path(tool, context)),
+        **(command_variables or {}),
+    }
     verification = tool["verification"]
     version_output = ""
     smoke_output = ""
@@ -572,13 +578,16 @@ def _swap_staged_checkout(
     destination: Path,
     staged: Path,
     context: Context,
+    command_variables: Mapping[str, str] | None = None,
 ) -> tuple[str, str]:
     backup = staged.parent / f"{tool['name']}-backup-{uuid.uuid4().hex}"
     failed = staged.parent / f"{tool['name']}-failed-{uuid.uuid4().hex}"
     os.replace(destination, backup)
     try:
         os.replace(staged, destination)
-        outputs = _verification_outputs(registry, tool, context)
+        outputs = _verification_outputs(
+            registry, tool, context, command_variables
+        )
     except Exception:
         if destination.exists():
             os.replace(destination, failed)
@@ -604,8 +613,14 @@ def _apply_approved_revision(
         "before_revision": before,
         "approved_revision": revision,
     }
+    approved_variables = {
+        "version": approved["version"],
+        "version_core": approved["version"].removeprefix("v"),
+    }
     if before.lower() == revision:
-        version_output, smoke_output = _verification_outputs(registry, tool, context)
+        version_output, smoke_output = _verification_outputs(
+            registry, tool, context, approved_variables
+        )
         return {
             **base,
             "action": "unchanged",
@@ -616,17 +631,19 @@ def _apply_approved_revision(
     staged = _stage_revision(tool, revision, context)
     try:
         if tool["update_strategy"]["kind"] == "official-installer":
-            version_core = approved["version"].removeprefix("v")
             variables = {
                 **context.variables(staged),
-                "version": approved["version"],
-                "version_core": version_core,
+                **approved_variables,
             }
             available = _run_argv(
-                ["npm", "view", f"oh-my-openagent@{version_core}", "version"],
+                [
+                    "npm", "view",
+                    f"oh-my-openagent@{approved_variables['version_core']}",
+                    "version",
+                ],
                 variables,
             )
-            if available != version_core:
+            if available != approved_variables["version_core"]:
                 raise ToolboxError(
                     f"official installer preflight version mismatch for {tool['name']}"
                 )
@@ -640,7 +657,7 @@ def _apply_approved_revision(
                 )
             _run_argv(install_command, variables)
         version_output, smoke_output = _swap_staged_checkout(
-            registry, tool, destination, staged, context
+            registry, tool, destination, staged, context, approved_variables
         )
     finally:
         if staged.exists():

@@ -565,6 +565,65 @@ class ToolboxTests(unittest.TestCase):
             ).stdout.strip()
             self.assertEqual(actual, approved)
 
+    def test_official_installer_formats_approved_version_in_post_install_checks(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            origin = self.make_origin(root)
+            registry_path = self.make_registry(root, origin)
+            data = json.loads(registry_path.read_text(encoding="utf-8"))
+            data["tools"][0]["update_strategy"] = {"kind": "official-installer"}
+            data["tools"][0]["verification"] = {
+                "install_command": [
+                    "npx", "--yes", "--package", "oh-my-openagent@{version_core}",
+                    "omo", "install", "--platform=codex", "--no-tui",
+                ],
+                "version_command": ["verify-version", "{version}"],
+                "smoke_command": ["verify-core", "{version_core}"],
+            }
+            registry_path.write_text(json.dumps(data), encoding="utf-8")
+            registry = tb.load_registry(registry_path)
+            context = self.context(root, registry_path)
+            tb.reconcile(registry, context, apply=True)
+            (origin / "README.md").write_text(
+                "approved installer source\n", encoding="utf-8"
+            )
+            subprocess.run(["git", "-C", str(origin), "add", "README.md"], check=True)
+            subprocess.run(
+                ["git", "-C", str(origin), "commit", "-qm", "approved installer source"],
+                check=True,
+            )
+            approved = subprocess.run(
+                ["git", "-C", str(origin), "rev-parse", "HEAD"],
+                check=True, text=True, stdout=subprocess.PIPE,
+            ).stdout.strip()
+            original_run = subprocess.run
+            commands = []
+
+            def run_with_fake_verifiers(command, *args, **kwargs):
+                commands.append(command)
+                if command[:2] == ["npm", "view"]:
+                    return subprocess.CompletedProcess(command, 0, "1.0.0\n")
+                if command and command[0] == "npx":
+                    return subprocess.CompletedProcess(command, 0, "installed\n")
+                if command and command[0] == "verify-version":
+                    return subprocess.CompletedProcess(command, 0, "v1.0.0\n")
+                if command and command[0] == "verify-core":
+                    return subprocess.CompletedProcess(command, 0, "1.0.0\n")
+                return original_run(command, *args, **kwargs)
+
+            with patch("toolbox_core.subprocess.run", side_effect=run_with_fake_verifiers):
+                result = tb.update_tools(
+                    registry,
+                    self.version_lock(origin, approved, "v1.0.0"),
+                    context,
+                    ["demo"],
+                )
+
+            self.assertIn(["verify-version", "v1.0.0"], commands)
+            self.assertIn(["verify-core", "1.0.0"], commands)
+            self.assertEqual(result["actions"][0]["version_output"], "v1.0.0")
+            self.assertEqual(result["actions"][0]["smoke_output"], "1.0.0")
+
     def test_update_cli_loads_lock_and_prints_safe_json_result(self):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
