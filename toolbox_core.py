@@ -102,6 +102,10 @@ def source_path(tool: Mapping[str, Any], context: Context) -> Path:
     return expand(checkout, context)
 
 
+def _normalize_path(path: Path) -> Path:
+    return Path(os.path.normpath(str(path)))
+
+
 def link_specs(
     registry: Mapping[str, Any], context: Context
 ) -> Iterable[tuple[str, str, Path, Path]]:
@@ -131,8 +135,33 @@ def link_specs(
                 yield (
                     str(tool["name"]), kind,
                     expand(item["path"], context, source),
-                    expand(item["target"], context, source),
+                    _normalize_path(expand(item["target"], context, source)),
                 )
+
+
+def _noncanonical_runtime_links(
+    registry: Mapping[str, Any], context: Context
+) -> Iterable[tuple[str, Path, Path]]:
+    for tool in registry["tools"]:
+        if not _active(tool):
+            continue
+        source = source_path(tool, context)
+        ssot_root = expand(
+            registry.get("skill_ssot_root", "{home}/developer/skills/vendor-packages"),
+            context,
+            source,
+        ) / str(tool["name"])
+        canonical_targets = {
+            _normalize_path(
+                ssot_root / (skill if isinstance(skill, str) else str(skill["name"]))
+            )
+            for skill in tool["selected_skills"]
+        }
+        for item in tool["runtime_links"]:
+            path = expand(item["path"], context, source)
+            target = expand(item["target"], context, source)
+            if _normalize_path(target) not in canonical_targets:
+                yield str(tool["name"]), path, target
 
 
 def lexists(path: Path) -> bool:
@@ -205,6 +234,12 @@ def audit(registry: Mapping[str, Any], context: Context) -> dict[str, Any]:
             })
         else:
             seen_paths[path] = tool_name
+    for tool_name, path, target in _noncanonical_runtime_links(registry, context):
+        issues.append({
+            "check": "runtime-link-ssot",
+            "path": str(path),
+            "detail": f"{tool_name} target is not a declared SSOT skill: {target}",
+        })
     for pattern in ("omo*", "ulw*"):
         for path in context.bin_dir.glob(pattern):
             if path.is_symlink() and {"plugins", "cache"}.issubset(path.resolve().parts):
@@ -295,11 +330,25 @@ def _validate_unique_link_paths(
         seen[path] = tool_name
 
 
+def _validate_runtime_link_targets(
+    registry: Mapping[str, Any], context: Context
+) -> None:
+    violations = list(_noncanonical_runtime_links(registry, context))
+    if not violations:
+        return
+    tool_name, path, target = violations[0]
+    raise ToolboxError(
+        f"{tool_name}: runtime skill link must target a declared SSOT skill: "
+        f"{path} -> {target}"
+    )
+
+
 def reconcile(
     registry: Mapping[str, Any], context: Context, *, apply: bool
 ) -> dict[str, Any]:
     actions: list[dict[str, str]] = []
     _validate_unique_link_paths(registry, context)
+    _validate_runtime_link_targets(registry, context)
     for tool in registry["tools"]:
         if not _active(tool) or tool["source"].get("managed_by"):
             continue

@@ -14,8 +14,10 @@
 - `adapter`: 런타임 연결 방식
 - `disposition`: 유지, 선별 유지, 비활성화 등의 상태
 - `selected_skills`: 노출할 스킬
-- `runtime_links`: 스킬 이외의 런타임 링크
+- `runtime_links`: 추가 외부 스킬 런타임 링크
 - `binaries`: 안정된 실행 경로
+
+`runtime_links`의 target은 해당 도구 `selected_skills`의 canonical `skill_ssot_root/<tool>/<skill>` 링크와 정확히 일치해야 한다. source checkout, 다른 도구의 SSOT, 패키지 루트, 임의 하위 경로를 가리키면 `audit`가 문제로 보고하고 `reconcile`이 적용 전 중단한다. 실행 파일은 `binaries`로 등록한다.
 
 `source.managed_by`가 있으면 다른 항목이 같은 원본을 관리한다는 뜻이다. 이 항목은 별도 clone이나 version lock을 만들지 않는다.
 

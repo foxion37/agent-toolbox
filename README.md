@@ -31,7 +31,9 @@ toolbox doctor
 `reconcile`은 기본이 dry-run이다. `--apply`를 붙여야 clone, update, 링크 교체를
 수행한다. 링크는 같은 디렉터리에서 원자적으로 교체한다. 일반 파일이나 폴더가 링크 자리를 차지하면 먼저
 `~/.local/share/toolbox/backups/<timestamp>`로 옮긴다. dirty Git checkout은
-덮어쓰지 않는다.
+덮어쓰지 않는다. 외부 스킬의 런타임 링크는 등록한 canonical SSOT skill을 정확히 가리켜야 한다.
+source checkout, 다른 도구의 SSOT, 패키지 루트, 임의 하위 경로는 `audit`가 보고하고
+`reconcile`은 적용 전 중단한다.
 
 플러그인 설치·삭제는 각 런타임의 공식 installer가 담당한다. Toolbox는 그
 원본과 결과 경로를 검사하며, 버전이 박힌 플러그인 cache 경로를 정본으로
