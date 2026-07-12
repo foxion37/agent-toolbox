@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import shutil
@@ -258,6 +259,43 @@ def _active(tool: Mapping[str, Any]) -> bool:
     return tool["disposition"] not in {"disabled", "legacy-disabled", "remove"}
 
 
+def registry_digest(registry: Mapping[str, Any]) -> str:
+    canonical = json.dumps(
+        registry,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def active_tool_names(
+    registry: Mapping[str, Any], report: Mapping[str, Any]
+) -> list[str]:
+    parents = {
+        str(tool["name"]): str(tool["source"].get("managed_by") or tool["name"])
+        for tool in registry["tools"]
+        if _active(tool)
+    }
+    linked = {
+        parents[str(item["tool"])]
+        for item in report["links"]
+        if item["status"] == "ok" and item["kind"] in {"runtime", "binary"}
+    }
+    return sorted(linked)
+
+
+def build_active_snapshot(
+    registry: Mapping[str, Any], report: Mapping[str, Any], now: dt.datetime
+) -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "generated_at": now.astimezone(dt.timezone.utc).isoformat(),
+        "registry_digest": registry_digest(registry),
+        "active_tools": active_tool_names(registry, report),
+    }
+
+
 def _clone_or_update(tool: Mapping[str, Any], context: Context) -> str:
     destination = source_path(tool, context)
     url = str(tool["source"]["url"])
@@ -438,6 +476,8 @@ def build_parser() -> argparse.ArgumentParser:
     update_group = update_parser.add_mutually_exclusive_group(required=True)
     update_group.add_argument("tool", nargs="?")
     update_group.add_argument("--all", action="store_true")
+    snapshot_parser = sub.add_parser("snapshot-active")
+    snapshot_parser.add_argument("--output", type=Path, required=True)
     sub.add_parser("doctor")
     return parser
 
@@ -458,6 +498,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "update":
             payload = update_tools(registry, context, None if args.all else [args.tool])
             _print(payload, False)
+            return 0
+        if args.command == "snapshot-active":
+            report = audit(registry, context)
+            if not report["ok"]:
+                return 1
+            payload = build_active_snapshot(
+                registry,
+                report,
+                dt.datetime.now(dt.timezone.utc),
+            )
+            args.output.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
             return 0
         payload = doctor(registry, context)
         _print(payload, True)

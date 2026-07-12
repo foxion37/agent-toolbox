@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 import os
 import subprocess
@@ -243,6 +244,127 @@ class ToolboxTests(unittest.TestCase):
             tb.reconcile(registry, context, apply=True)
             result = tb.update_tools(registry, context, ["demo"])
             self.assertEqual(result["actions"][0]["action"], "unchanged")
+
+    def test_active_snapshot_promotes_managed_parent_and_omits_paths(self):
+        registry = {
+            "schema_version": 1,
+            "tools": [
+                {
+                    "name": "parent",
+                    "source": {"managed_by": None},
+                    "disposition": "keep",
+                },
+                {
+                    "name": "child",
+                    "source": {"managed_by": "parent"},
+                    "disposition": "keep",
+                },
+            ],
+        }
+        report = {
+            "tools": [
+                {
+                    "name": "parent",
+                    "source": "/Users/test/vendor/parent",
+                    "status": "ok",
+                },
+                {
+                    "name": "child",
+                    "source": "/Users/test/vendor/parent",
+                    "status": "ok",
+                },
+            ],
+            "links": [
+                {
+                    "tool": "child",
+                    "kind": "binary",
+                    "path": "/Users/test/bin/child",
+                    "target": "/cache/child",
+                    "status": "ok",
+                }
+            ],
+        }
+
+        snapshot = tb.build_active_snapshot(
+            registry,
+            report,
+            dt.datetime(2026, 7, 12, tzinfo=dt.timezone.utc),
+        )
+
+        self.assertEqual(snapshot["active_tools"], ["parent"])
+        self.assertEqual(len(snapshot["registry_digest"]), 64)
+        self.assertNotIn("/Users/test", json.dumps(snapshot))
+
+    def test_snapshot_digest_changes_with_registry(self):
+        first = {"schema_version": 1, "tools": [{"name": "a"}]}
+        second = {"schema_version": 1, "tools": [{"name": "b"}]}
+
+        self.assertNotEqual(tb.registry_digest(first), tb.registry_digest(second))
+
+    def test_snapshot_active_cli_writes_snapshot_after_clean_audit(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            origin = self.make_origin(root)
+            registry_path = self.make_registry(root, origin)
+            output = root / "active-tools.lock.json"
+            report = {
+                "ok": True,
+                "tools": [],
+                "links": [
+                    {
+                        "tool": "demo",
+                        "kind": "runtime",
+                        "status": "ok",
+                    }
+                ],
+                "issues": [],
+            }
+
+            with patch("toolbox_core.audit", return_value=report):
+                result = tb.main(
+                    [
+                        "--registry",
+                        str(registry_path),
+                        "snapshot-active",
+                        "--output",
+                        str(output),
+                    ]
+                )
+
+            self.assertEqual(result, 0)
+            snapshot = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(snapshot["active_tools"], ["demo"])
+            self.assertEqual(snapshot["schema_version"], 1)
+            self.assertTrue(output.read_text(encoding="utf-8").endswith("\n"))
+
+    def test_snapshot_active_cli_does_not_write_after_failed_audit(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            origin = self.make_origin(root)
+            registry_path = self.make_registry(root, origin)
+            output = root / "active-tools.lock.json"
+            report = {
+                "ok": False,
+                "tools": [],
+                "links": [],
+                "issues": [
+                    {"check": "source", "path": "/private/path", "detail": "dirty"}
+                ],
+            }
+
+            with patch("toolbox_core.audit", return_value=report):
+                result = tb.main(
+                    [
+                        "--registry",
+                        str(registry_path),
+                        "snapshot-active",
+                        "--output",
+                        str(output),
+                    ]
+                )
+
+            self.assertEqual(result, 1)
+            self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":
