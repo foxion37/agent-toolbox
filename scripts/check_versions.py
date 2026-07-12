@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
@@ -35,11 +36,43 @@ ACTIVE_SNAPSHOT_FIELDS = {
 Resolver = Callable[[Mapping[str, Any], str | None], VersionResolution]
 
 
+TOKEN_PATTERNS = (
+    re.compile(r"\bghp_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]+\b"),
+    re.compile(r"\bBearer\s+[^\s,;]+", re.IGNORECASE),
+)
+HTTP_URL_PATTERN = re.compile(r"https?://[^\s<>\"']+")
+POSIX_PATH_PATTERN = re.compile(r"(?<![\w:])/(?:[^/\s:]+/)*[^/\s:]+")
+WINDOWS_PATH_PATTERN = re.compile(r"\b[A-Za-z]:\\(?:[^\\\s]+\\)*[^\\\s]+")
+
+
+def sanitize_public_error(value: object) -> str:
+    """Remove local paths and common credentials from a public error string."""
+    text = str(value)
+    for pattern in TOKEN_PATTERNS:
+        text = pattern.sub("[redacted-token]", text)
+
+    urls: list[str] = []
+
+    def preserve_url(match: re.Match[str]) -> str:
+        urls.append(match.group(0))
+        return f"PUBLICURL{len(urls) - 1}PLACEHOLDER"
+
+    text = HTTP_URL_PATTERN.sub(preserve_url, text)
+    text = POSIX_PATH_PATTERN.sub("[redacted-path]", text)
+    text = WINDOWS_PATH_PATTERN.sub("[redacted-path]", text)
+    for index, url in enumerate(urls):
+        text = text.replace(f"PUBLICURL{index}PLACEHOLDER", url)
+    return text
+
+
 def _read_json(path: Path, label: str) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ToolboxError(f"cannot read {label} {path}: {exc}") from exc
+    except OSError as exc:
+        raise ToolboxError(f"cannot read {label}: file is unavailable") from exc
+    except json.JSONDecodeError as exc:
+        raise ToolboxError(f"cannot read {label}: invalid JSON") from exc
     if not isinstance(data, dict):
         raise ToolboxError(f"{label} must be a JSON object")
     return data
@@ -68,24 +101,32 @@ def load_lock(path: Path) -> dict[str, Any]:
 
 
 def load_active_snapshot(path: Path) -> dict[str, Any]:
-    data = _read_json(path, "active snapshot")
-    if set(data) != ACTIVE_SNAPSHOT_FIELDS or data.get("schema_version") != 1:
-        raise ToolboxError(
-            "active snapshot must use schema_version 1 and contain only "
-            "generated_at, registry_digest, and active_tools"
-        )
-    if not isinstance(data["generated_at"], str) or not isinstance(
-        data["registry_digest"], str
-    ):
-        raise ToolboxError("active snapshot metadata must be strings")
-    active_tools = data["active_tools"]
-    if (
-        not isinstance(active_tools, list)
-        or not all(isinstance(name, str) for name in active_tools)
-        or active_tools != sorted(set(active_tools))
-    ):
-        raise ToolboxError("active snapshot active_tools must be a sorted unique list")
-    return data
+    try:
+        data = _read_json(path, "active snapshot")
+        if set(data) != ACTIVE_SNAPSHOT_FIELDS or data.get("schema_version") != 1:
+            raise ToolboxError(
+                "active snapshot must use schema_version 1 and contain only "
+                "generated_at, registry_digest, and active_tools"
+            )
+        if not isinstance(data["generated_at"], str) or not isinstance(
+            data["registry_digest"], str
+        ):
+            raise ToolboxError("active snapshot metadata must be strings")
+        active_tools = data["active_tools"]
+        if (
+            not isinstance(active_tools, list)
+            or not all(isinstance(name, str) for name in active_tools)
+            or active_tools != sorted(set(active_tools))
+        ):
+            raise ToolboxError(
+                "active snapshot active_tools must be a sorted unique list"
+            )
+        return data
+    except ToolboxError as exc:
+        return {
+            "active_tools": [],
+            "snapshot_error": sanitize_public_error(exc),
+        }
 
 
 def versioned_sources(registry: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -136,8 +177,19 @@ def check_versions(
     resolver: Resolver,
     token: str | None,
 ) -> dict[str, Any]:
-    active_names = set(active["active_tools"])
-    snapshot_valid = active.get("registry_digest") == registry_digest(registry)
+    active_names = set(active.get("active_tools", []))
+    raw_snapshot_error = active.get("snapshot_error")
+    snapshot_error = (
+        sanitize_public_error(raw_snapshot_error)
+        if raw_snapshot_error is not None
+        else None
+    )
+    if (
+        snapshot_error is None
+        and active.get("registry_digest") != registry_digest(registry)
+    ):
+        snapshot_error = "active snapshot registry digest does not match registry"
+    snapshot_valid = snapshot_error is None
     locked_sources = lock["sources"]
     records: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
@@ -160,11 +212,12 @@ def check_versions(
             resolution = resolver(tool, token)
         except UnsupportedVersion as exc:
             record["status"] = "unsupported"
-            record["error"] = str(exc)
+            record["error"] = sanitize_public_error(exc)
         except Exception as exc:
+            public_error = sanitize_public_error(exc)
             record["status"] = "error"
-            record["error"] = str(exc)
-            errors.append({"name": name, "url": url, "error": str(exc)})
+            record["error"] = public_error
+            errors.append({"name": name, "url": url, "error": public_error})
         else:
             record["latest"] = _resolved_payload(resolution)
             record["prereleases"] = list(resolution.prereleases)
@@ -209,6 +262,7 @@ def check_versions(
     report: dict[str, Any] = {
         "ok": snapshot_valid and not errors,
         "snapshot_valid": snapshot_valid,
+        "snapshot_error": snapshot_error,
         "summary": summary,
         "sources": records,
         "errors": errors,
@@ -234,6 +288,8 @@ def markdown(report: Mapping[str, Any]) -> str:
         "| 원본 | 활성 | 상태 | 승인 버전 | 최신 안정 버전 | 시험판 |",
         "|---|---|---|---|---|---|",
     ]
+    if report.get("snapshot_error"):
+        lines.insert(3, f"- 활성 상태 스냅샷 오류: {report['snapshot_error']}")
     for item in report["sources"]:
         approved = item["approved"] or {}
         latest = item["latest"] or {}
@@ -285,9 +341,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if report["update_candidates"]:
             return 3
         return 0
-    except ToolboxError as exc:
+    except (ToolboxError, OSError) as exc:
         print(
-            json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False),
+            json.dumps(
+                {"ok": False, "error": sanitize_public_error(exc)},
+                ensure_ascii=False,
+            ),
             file=sys.stderr,
         )
         return 2

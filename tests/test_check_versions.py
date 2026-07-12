@@ -170,6 +170,32 @@ class VersionCheckTests(unittest.TestCase):
         self.assertEqual(report["update_candidates"], [])
         self.assertEqual(cv.update_candidates(report), [])
 
+    def test_invalid_snapshot_representation_still_resolves_sources(self):
+        registry = self.registry_with_tools("one")
+        calls = []
+
+        def resolver(tool, token):
+            calls.append(tool["name"])
+            return self.resolution("new")
+
+        report = cv.check_versions(
+            registry,
+            self.lock_for("one", "old"),
+            {
+                "active_tools": [],
+                "snapshot_error": "active snapshot is not valid JSON",
+            },
+            resolver,
+            token=None,
+        )
+
+        self.assertEqual(calls, ["one"])
+        self.assertFalse(report["snapshot_valid"])
+        self.assertEqual(
+            report["snapshot_error"], "active snapshot is not valid JSON"
+        )
+        self.assertEqual(report["update_candidates"], [])
+
     def test_status_order_covers_unlocked_source_changed_update_and_prerelease(self):
         registry = self.registry_with_tools(
             "unlocked", "source-changed", "update", "prerelease"
@@ -232,8 +258,109 @@ class VersionCheckTests(unittest.TestCase):
 
             payload["active_tools"] = ["one", "one"]
             path.write_text(json.dumps(payload), encoding="utf-8")
-            with self.assertRaisesRegex(ToolboxError, "sorted unique"):
-                cv.load_active_snapshot(path)
+            invalid = cv.load_active_snapshot(path)
+            self.assertEqual(invalid["active_tools"], [])
+            self.assertIn("sorted unique", invalid["snapshot_error"])
+
+    def test_cli_missing_malformed_or_invalid_snapshot_still_reports(self):
+        registry = self.registry_with_tools("one")
+        lock = self.lock_for("one", "old")
+        invalid_payloads = {
+            "missing": None,
+            "malformed": "{not-json",
+            "schema-invalid": json.dumps(
+                {
+                    "schema_version": 99,
+                    "generated_at": "2026-07-12T00:00:00+00:00",
+                    "registry_digest": registry_digest(registry),
+                    "active_tools": ["one"],
+                }
+            ),
+        }
+
+        for case, active_payload in invalid_payloads.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as raw:
+                root = Path(raw)
+                registry_path = root / "registry.json"
+                lock_path = root / "versions.lock.json"
+                active_path = root / "private" / "active-tools.lock.json"
+                registry_path.write_text(json.dumps(registry), encoding="utf-8")
+                lock_path.write_text(json.dumps(lock), encoding="utf-8")
+                if active_payload is not None:
+                    active_path.parent.mkdir()
+                    active_path.write_text(active_payload, encoding="utf-8")
+                stdout = io.StringIO()
+
+                with mock.patch.object(
+                    cv, "resolve_tool_version", return_value=self.resolution("new")
+                ) as resolver, contextlib.redirect_stdout(stdout):
+                    result = cv.main(
+                        [
+                            "check",
+                            "--registry",
+                            str(registry_path),
+                            "--lock",
+                            str(lock_path),
+                            "--active",
+                            str(active_path),
+                        ]
+                    )
+
+                report = json.loads(stdout.getvalue())
+                self.assertEqual(result, 2)
+                resolver.assert_called_once()
+                self.assertFalse(report["snapshot_valid"])
+                self.assertTrue(report["snapshot_error"])
+                self.assertEqual(report["update_candidates"], [])
+                self.assertNotIn(str(root), stdout.getvalue())
+
+    def test_public_reports_redact_paths_and_tokens_but_keep_public_urls(self):
+        registry = self.registry_with_tools("broken")
+        active = self.active_snapshot(registry, "broken")
+        secret_error = (
+            "failed at /Users/example/private with ghp_abcdefghijklmnopqrstuvwxyz123456 "
+            "github_pat_11AA_secret_value and Bearer bearer-secret; "
+            "see https://github.com/example/broken/releases"
+        )
+
+        def resolver(tool, token):
+            raise RuntimeError(secret_error)
+
+        report = cv.check_versions(
+            registry,
+            {"schema_version": 2, "sources": {}},
+            active,
+            resolver,
+            token=None,
+        )
+        json_payload = json.dumps(report)
+        markdown_payload = cv.markdown(report)
+
+        for payload in (json_payload, markdown_payload):
+            self.assertNotIn("/Users/example/private", payload)
+            self.assertNotIn("ghp_", payload)
+            self.assertNotIn("github_pat_", payload)
+            self.assertNotIn("bearer-secret", payload)
+            self.assertIn("https://github.com/example/broken/releases", payload)
+
+    def test_cli_stderr_redacts_load_error_path_and_tokens(self):
+        stderr = io.StringIO()
+        error = ToolboxError(
+            "cannot read /Users/example/private: ghp_abcdefghijklmnopqrstuvwxyz123456 "
+            "github_pat_11AA_secret_value Bearer bearer-secret"
+        )
+
+        with mock.patch.object(cv, "load_registry", side_effect=error), (
+            contextlib.redirect_stderr(stderr)
+        ):
+            result = cv.main(["check"])
+
+        payload = stderr.getvalue()
+        self.assertEqual(result, 2)
+        self.assertNotIn("/Users/example/private", payload)
+        self.assertNotIn("ghp_", payload)
+        self.assertNotIn("github_pat_", payload)
+        self.assertNotIn("bearer-secret", payload)
 
     def test_cli_keeps_json_on_stdout_and_writes_only_requested_outputs(self):
         registry = self.registry_with_tools("one")
