@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-07-12T05:55:34.388843+00:00",
-  "registry_digest": "9436a963602bf7267607d113b76d78279356ff68434898f9d7a7b47444827acb",
+  "generated_at": "2026-07-19T00:32:19.993555+00:00",
+  "registry_digest": "ba991141bd0d4ef6b3cc60929e0cf4ec0fdae2f8072056bcc4f5ef68db2931cf",
   "active_tools": [
     "bananatape",
     "emilkowalski-skills",
@@ -12,8 +12,10 @@
     "mattpocock-skills",
     "oh-my-claudecode",
     "refero-design",
+    "slides-grab",
     "stablyai-orca",
     "superpowers",
+    "taste-skill",
     "vercel-skills",
     "youtube-fetcher"
   ]
