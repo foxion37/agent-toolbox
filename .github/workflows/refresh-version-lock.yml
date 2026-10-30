@@ -2,6 +2,11 @@ name: Refresh version lock
 
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate the refresh without creating a branch or pull request.
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -9,7 +14,7 @@ permissions:
 
 jobs:
   refresh:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'foxion37/agent-toolbox' && github.ref == 'refs/heads/main' && contains(fromJSON('["push","workflow_dispatch","schedule"]'), github.event_name) && 'mac-mini-linux-arm64' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
@@ -18,6 +23,7 @@ jobs:
       - name: Refresh approved revision proposal
         run: python scripts/check_versions.py refresh
       - name: Create pull request
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
